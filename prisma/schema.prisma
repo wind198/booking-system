@@ -1,0 +1,108 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ROOT_ADMIN
+}
+
+enum TempKeyType {
+  ACTIVATE_ACCOUNT
+  RESET_PASSWORD
+}
+
+model User {
+  id                         Int           @id @default(autoincrement())
+  createdAt                  DateTime      @default(now())
+  updatedAt                  DateTime      @updatedAt
+  email                      String
+  passwordHash               String
+  firstName                  String?
+  lastName                   String?
+  role                       UserRole
+  TempKey                    TempKey[]
+  isActive                   Boolean       @default(false)
+  lastResetPasswordRequestAt DateTime?
+  lastActivationEmailSentAt  DateTime?
+  UserSession                UserSession[]
+}
+
+model TempKey {
+  id        String      @id @default(uuid())
+  token     String      @unique
+  createdAt DateTime    @default(now())
+  expiresAt DateTime
+  type      TempKeyType
+  userId    Int?
+  user      User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSession {
+  key         String    @id @default(uuid())
+  userId      Int
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  loggedOutAt DateTime?
+  revokedAt   DateTime?
+  ipAddress   String?
+  userAgent   String?
+}
+
+// models for restaurant booking system
+model Restaurant {
+  id           Int        @id @default(autoincrement())
+  name         String
+  address      String
+  phone        String?
+  website      String?
+  tables       Table[]
+  openConfigId Int
+  openConfig   OpenConfig @relation(fields: [openConfigId], references: [id])
+}
+
+model OpenConfig {
+  id          Int          @id @default(autoincrement())
+  openTime    DateTime
+  closeTime   DateTime
+  closeDates  String[] // for holidays
+  restaurants Restaurant[]
+}
+
+model Table {
+  id           Int        @id @default(autoincrement())
+  restaurantId Int
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  number       Int
+  capacity     Int
+  bookings     Booking[]
+}
+
+enum BookingStatus {
+  PENDING // User click on the table on the booking screen, but not confirmed yet
+  EXPIRED // The booking is expired, the user didn't confirm the booking in the time limit
+  CONFIRMED // User confirmed the booking
+  CANCELLED // User cancelled the booking after confirmation
+  COMPLETED // The user come to the restaurant and finished the meal
+}
+
+model Booking {
+  id            Int      @id @default(autoincrement())
+  startDateTime DateTime
+  tableId       Int
+  table         Table    @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  status        BookingStatus
+}
